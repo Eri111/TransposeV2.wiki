@@ -468,18 +468,83 @@ that we use completely different hardware.
 
 We switch from the Media node to the Rome node which has a NUMA architecture and features
 an AMD EPYC 7662 processor with 64 physical and 128 logical cores.
-It has 32KB L1 cache and 512KB L2 cache for each core and also 16 x 16MB L3 cache.\ #############change to rome values
+It has 32KB L1 cache and 512KB L2 cache for each core and also 16 x 16MB L3 cache.
 
 Due to the high core count the CPU can leverage much more concurrency for performance however the
 NUMA architecture is an additional component to consider in possible optimizations.
-To get close to the new peak memory performance of 98.9 GB/s numa aware data placement might be essential.
+To get close to the new peak memory performance of 98.9 GB/s NUMA aware data placement might be essential.
 
+Our first approach was to simply try the configuration we used for our best results on the media node. The achieved performance can be seen in the following plot.
 
-### ROME
+<p align="center">
+    <img src="pics/MemRome_NoNumaDynSimple_rome.jpg" alt="drawing" width="500" title="Tiled Media"/>
+</p>
+
+We kept the dynamic scheduling of OpenMP, the simple_partitioner for TBB as well as the tile_width of 128 for both of our AVX implementations and 64 for the other tiled versions.
+But as we can see the results are far from the peak performance.
+We get these bad results because we don't initialize our data with respect to the NUMA architecture but this is one of the major differences between the two machines and has to be
+considered.
+Currently our data is initialized by a single thread and resides only in a single NUMA node.
+Therefore we observe high access latencies when a thread from another NUMA region accesses the data.
 
 ### ROME NUMA Aware
+As we could see an implementation without NUMA-aware data placement results in bad performance so our fist optimization on ROME tackles exactly this problem.
+Now we initialize our data with multiple threads and in the exact same pattern as we execute
+the transposition later on. With regards to the first touch-policy we want to initialize the
+data in the NUMA-node where we process the data afterwards.
+Additionally we introduce the use of the OpenMP Places environment variables that allow us the pinning of threads to physical cores.
+We got the best results by using ```OMP_PLACES=cores``` with ```OMP_PROC_BIND=true```
+and for OpenMP we switch from dynamic scheduling to a static scheduling to get a static
+work assignment to threads.
+For TBB we can achieve the same behavior with the static partitioner but this has the disadvantage of loosing control over the actual tile width as TBB uses the specified grainsize only as a lower bound when using the static partitioner. This leads to
+bad performance as we loose the improved cache usage of our tiling approach because
+the tiles don't fit into cache anymore (see [TBB](#tbb)).
 
-### OMP places
+Hence we have to stick to the simple partitioner to keep control over the minimum tile width in our cache-oblivious solution. 
+The only optimization we do for TBB is that we initialize our data also in parallel and in
+the same pattern like we process the data later on so its spread across all NUMA-nodes.
+However with TBBs work stealing
+scheduling we cannot guarantee that the same thread that initialized the data also
+processes the data but still this optimization increases performance significantly.
+
+A performance plot when using the static_partitioner can be seen in appendix XY !!!!!!!!! Instert APPENDIX!!!!!!!!!!!!
+
+
+The results when using the simple partitioner and static scheduling for OpenMP together 
+with OpenMP Places and a tile width of 64 can be seen in the following picture.
+
+<p align="center">
+    <img src="pics/ROME_size_static_simple_cores_true.jpg" alt="drawing" width="500" title="Tiled Media"/>
+</p>
+
+We can see that the performance for the AVX versions improves a  lot compared to the non-NUMA-aware version but all the other implementations are still far from peak performance.
+We attribute the gain in performance for our AVX versions to the additional level of tiling as we are always transposing an 8 x 8 block in our vector registers.
+
+We assume that adjusting the tile width for the other versions without the additional layer of tiling could also improve performance.
+
+### ROME Tile Width Adjustment
+
+For the analysis of an optimal tile width on the Rome machine we again keep the problem size constant at 2<sup>15</sup> x 2<sup>15</sup> and steadily increase the tile width.
+For all the other parameters we stick to the NUMA-aware configuration from the last plot.
+
+<p align="center">
+    <img src="pics/ROME_block_static_simple_cores_true.jpg" alt="drawing" width="600" title="Tiled Media"/>
+</p>
+
+For the AVX versions with the additional layer of tiling we see similar results to the media machine. Varying the tile width for the bigger tile has a smaller impact on performance compared to implementations with only a single layer of tiling.
+
+What is significant for theses versions is that it seems like a very small tile width of
+8 results in by far the best performance.
+So just like we assumed in our previous plot we have chosen the wrong tile width.
+For the single layer tiling implementations very small tiles are beneficial for both
+TBB and OpenMP.
+
+
+<p align="center">
+    <img src="pics/ROME_size_static_simple_cores_true_gs8.jpg" alt="drawing" width="600" title="Tiled Media"/>
+</p>
+
+Notes: Serial raus machen und am anfang einmal mit STL zeigen?
 
 ### TBB Task Arena
 
