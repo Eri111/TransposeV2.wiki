@@ -37,7 +37,7 @@ An example can be seen in the following picture.
     <!-- https://en.wikipedia.org/wiki/Row-_and_column-major_order -->
 </p>
 
-This means in an matrix transposition accessing consecutive elements in a row of the input matrix results in a strode memory access in the output matrix. Thus we can only read or write in one of the matrices in a coalescing pattern. In the other one the strode access will lead to an expensive memory access. Therefore the biggest performance improvements can be expected from optimizing the access pattern and cache locality. The default access pattern can be seen in the following picture which shows the elements loaded with cache lines in the green boxes. When advancing to the next row of the a matrix the preloaded elements from matrix b can be used. This behavior can only be observed for small matrix dimensions. If too many cache lines have to be loaded for one row the first elements get evicted and no reuse of the data is possible.
+This means in an matrix transposition accessing consecutive elements in a row of the input matrix results in a strode memory access in the output matrix. Thus we can only read or write in one of the matrices in a contiguous access pattern. In the other one the strode access will lead to an expensive memory access. Therefore the biggest performance improvements can be expected from optimizing the access pattern and cache locality. The default access pattern can be seen in the following picture which shows the elements loaded with cache lines in the green boxes. When advancing to the next row of the a matrix the preloaded elements from matrix b can be used. This behavior can only be observed for small matrix dimensions. If too many cache lines have to be loaded for one row the first elements get evicted and no reuse of the data is possible.
 
 <p align="center">
     <img src="pics/long_tiles.jpg" alt="drawing" width="600" title="row-major pattern"/>
@@ -94,12 +94,29 @@ void stl_like(Iter1 startIter, Iter2 endIter, OutIter outStart, size_t width){
 }
 ```
 
-In this implementation we go through every row in the input matrix and write the values column-wise in the output matrix. This pattern results in a coalescing read
-and a strided write access to memory.
+In this implementation we go through every row in the input matrix and write the values column-wise in the output matrix. This pattern results in a contiguous read
+and a stride write access to memory.
 
-As an alternative we switched this behavior around to get a coalescing write access.
+We see that the implementation is quite complicated for a rather simple algorithm like a matrix transposition. With the `for_each()` function we iterate over a one-dimensional index space even though
+we operate on two dimensions. The other significant problem of `for_each()` is that it dereferences
+the value of the iterator so only the element itself is visible inside the lambda function but not
+its index. But it is exactly the index that is necessary to derive the output position of the element.
+This is also the reason why we need the count variable `i` in the code so we can determine when we
+reach the last row and when to jump back to the first row.
+The use of this incrementing variable also limits the use of an parallel execution policy with the
+`for_each()` function as the value of `i` is only valid in a serial execution. Therefore parallel
+execution is not possible with this implementation.
+Additionally the complicated iterator shifts make prefetching more difficult and may reduce performance.
 
-## 
+As a remedy for this flaw we used a self-written iterator that produces linearly increasing integer
+values with a step size of 1 to get indices as a function argument in the lambda function as input
+values. With these we can calculate row and column of the current element and have the all the necessary information to perform the transposition.
+Additionally, the loop iterations are independent and the algorithm can be parallelized.
+In our measurements we will only look at the parallelizable for_each() implementation.
+
+Compared to the rather complex iterator shift in the `for_each()` version a serial version with
+two nested for loops which iterate over both dimensions of the matrix seems much more suitable.
+Therefore we use this as a serial baseline in the plots.
 
 ## TBB 
 
@@ -365,6 +382,18 @@ It has 32KB L1 cache, 256KB L2 cache and a shared L3 cache with 8MB.\
 We also include the size of the cache levels in the following plots by drawing vertical lines
 at total cache size / sizeof(float). It must be noted that it's unlikely due to cache conflicts that the whole cache size can always be used.
 
+### STL Version
+
+As our very first approach we wanted to see how our parallel STL versions perform compared to a serial baseline. This can be seen in the following plot.\
+Because transposition with the parallel `for_each()` was not straight forward and needed some
+adjustments to make it work in parallel we didn't expect performance gains compared to the
+serial version. It can be seen that the parallel versions are even with big
+problem sizes much slower than the serial implementation.
+
+<p align="center">
+    <img src="pics/MEDIA_STL_size.jpg" alt="drawing" width="500" title="Media STL"/>
+</p>
+
 ### Basic Versions
 
 In the following we present our results of the simple OpenMP and TBB implementation.
@@ -372,7 +401,7 @@ To have a comparison we also include the achieved performance of the serial vers
 We first look at the results of the Media Node as we want to describe only algorithmic
 optimizations without the influence of NUMA effects. Those will be introduced later on the Rome Node.
 
-In the performace plot we measured the achieved bandwidth over an increasing problem size. For OpenMP we used static scheduling and for TBB the simple partitioner with a grain size of 64.
+In the performance plot we measured the achieved bandwidth over an increasing problem size. For OpenMP we used static scheduling and for TBB the simple partitioner with a grain size of 64.
 
 <p align="center">
     <img src="pics/Basic_media.jpg" alt="drawing" width="500" title="Basic media plot"/>
@@ -474,7 +503,15 @@ Due to the high core count the CPU can leverage much more concurrency for perfor
 NUMA architecture is an additional component to consider in possible optimizations.
 To get close to the new peak memory performance of 98.9 GB/s NUMA aware data placement might be essential.
 
-Our first approach was to simply try the configuration we used for our best results on the media node. The achieved performance can be seen in the following plot.
+At first want to look again at the STL implementation of our algorithm where we use
+the STL `for_each()` function. What we can see on Rome is that there is actually a break even point where the STL algorithms with the parallel execution policy is faster than the serial version. On the Rome machine the higher core count seems to have a positive impact on the parallel versions compared to the results of the benchmarks on the Media machine. 
+However it is just slightly faster and we are at only 1% of the systems peak performance. Therefore we decided to not include these implementations in the upcoming plots anymore.
+
+<p align="center">
+    <img src="pics/ROME_STL_size.jpg" alt="drawing" width="500" title="Rome STL"/>
+</p>
+
+Next we want to try the configuration we used for our best results on the media node. The achieved performance can be seen in the following plot.
 
 <p align="center">
     <img src="pics/MemRome_NoNumaDynSimple_rome.jpg" alt="drawing" width="500" title="Tiled Media"/>
@@ -528,25 +565,56 @@ For the analysis of an optimal tile width on the Rome machine we again keep the 
 For all the other parameters we stick to the NUMA-aware configuration from the last plot.
 
 <p align="center">
-    <img src="pics/ROME_block_static_simple_cores_true.jpg" alt="drawing" width="600" title="Tiled Media"/>
+    <img src="pics/ROME_block_static_simple_cores_true.jpg" alt="drawing" width="600" title="Rome block size comparison"/>
 </p>
 
-For the AVX versions with the additional layer of tiling we see similar results to the media machine. Varying the tile width for the bigger tile has a smaller impact on performance compared to implementations with only a single layer of tiling.
+For the AVX versions with the additional layer of tiling we see results similar to the media machine. Varying the tile width for the bigger tile has a smaller impact on performance compared to implementations with only a single layer of tiling.
 
 What is significant for theses versions is that it seems like a very small tile width of
 8 results in by far the best performance.
+Only for the OpenMP AVX version it makes no sense to use a tile width of 8 for the outer tile
+as we would lose the second layer of tiling but keep the control flow overhead.
+
 So just like we assumed in our previous plot we have chosen the wrong tile width.
 For the single layer tiling implementations very small tiles are beneficial for both
-TBB and OpenMP.
-
+TBB and OpenMP. The results can be seen in the following plot.
 
 <p align="center">
-    <img src="pics/ROME_size_static_simple_cores_true_gs8.jpg" alt="drawing" width="600" title="Tiled Media"/>
+    <img src="pics/ROME_size_static_simple_cores_true_gs8_gs64AVX.jpg" alt="drawing" width="600" title="Rome improved"/>
 </p>
 
-Notes: Serial raus machen und am anfang einmal mit STL zeigen?
+Now we see a significant performance increase also in our non-AVX-versions.
+Especially the cache-oblivious versions benefit from the smaller tiling and perform almost as
+good as the AXV versions. For the AVX versions with two layers of tiling we chose a tile size
+of 64 for the bigger tiles with regard to the results of the block size analysis from the last plot.
 
 ### TBB Task Arena
 
+As we described in the section about [Numa aware data placement](#rome-numa-aware) our cache oblivious version with TBB relies on the simple partitioner therefore we cannot ensure that
+each thread operates on data that is placed in its corresponding NUMA-node.
+As an additional improvement we implemented a version using `hwloc` which gives us additional control over the memory system and allows us to allocate memory in each NUMA region.
+With TBBs task_arena we can now create a task arena for each NUMA region which allows us
+to compute a subproblem independently in each NUMA region. We achieve this by pinning threads
+to a specific NUMA region so they can only operate on data which is initialized there.
+
+The computation on each subproblem in each NUMA node is performed in the same way as we described it in the [TBB AVX](#tbb-simd) section.
+With this step we introduce a third layer of tiling in the algorithm.
+However by splitting the matrix and distributing the computation over the available NUMA regions we no longer get a contiguous matrix but in our case 4 independent submatrices.
+
+This no longer full fills the specified requirements but as we can see in the following plot
+we get the best performance with this additional optimization so we want to include these
+results.
+
+<p align="center">
+    <img src="pics/ROME_size_static_simple_cores_true_gs8_gs64AVX_hwloc.jpg" alt="drawing" width="600" title="Rome with hwLoc"/>
+</p>
+
+We see that the hwloc version yields over all the best results for big problem sizes.
+It performs poorly for small matrices because of the additional overhead.
 
 
+## Computational Benchmark
+
+- idee nicht mehr memory bound
+- schlecht weil man code umbauen muss (foür alle vektorisierten versionen)
+- giga updates und wieviel instructions pro update
