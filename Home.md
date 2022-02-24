@@ -615,6 +615,80 @@ It performs poorly for small matrices because of the additional overhead.
 
 ## Computational Benchmark
 
+In the previous sections we looked at the performance of our implementation with regards to the achievable memory bandwidth because we are clearly memory bound in this application just as described in the [problem analysis](#problem-analysis). Now we want to analyze also the computational performance assuming we remove our memory limitations.
+
+So now instead of reading data from memory we analytically generate the input values
+and drastically reduce the memory traffic by writing only bits in the output vector.
+Therefore we use the STL bool vector but according to the [cpp-reference](https://en.cppreference.com/w/cpp/container/vector_bool) it "does not guarantee that different elements in the same container can be modified concurrently by different threads".
+This is also what we observed in our tests. Because of race conditions among threads the results
+of the transposition are some times wrong. Additionally the performance gets worse when we use the
+bool vector compared to using a float vector for the output. Actual measurements can be found in
+Appendix XY !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+Therefore we stick to float values for our output but still calculate our input values.
+This also comes with some restrictions as we no longer have input values in memory our
+AVX versions cannot fill the vector registers with a SIMD load instruction anymore.
+To overcome this problem we have to fill local arrays with the generated input values and load these
+values from there. This does come with additional overhead but as we want to compare our results
+to the memory benchmark we want to modify our algorithms as little as possible.
+
+Instead of measuring memory bandwidth in GB/s we now measure giga updates per second where one
+update corresponds to one transposed element of our matrix.
+For one update in the OpenMP basic version without tiling we need on average:
+- two compare instructions for the nested loops
+- two increment instructions
+- 6 arithmetic instructions to calculate the positions of the element
+
+According to compiler explorer this translates to 32 assembler instructions.
+
+
+
+The results of our measurements on the Media node with the best configuration from the memory benchmark
+are depicted in the following plot.
+Again we increased the problem size from a matrix size of 2<sup>5</sup> x 2<sup>5</sup> to a matrix size of 2<sup>15</sup> x 2<sup>15</sup>. For OMP we again use dynamic scheduling with a tile_width
+of 64 respectively 128 for the AVX version.
+For TBB we still use the simple partitioner with a grainsize of 64 respectively 128 for the AVX version.
+
+<p align="center">
+    <img src="pics/Media_GUPS_Float.jpg" alt="drawing" width="700" title="Media GigaUpdates Float"/>
+</p>
+
+We can see that in the computational benchmark the OpenMP basic version without tiling performs best.
+This can be explained by the new memory access pattern. The algorithm was designed to write contiguously to the output matrix and read with a stride from the input. But as we now generate
+our input values and no longer read from memory we have a perfect memory access pattern with out a stride.
+Our optimizations from the other versions especially tiling now just create unnecessary overhead
+in the computation. The tiling even worsens our performance as it introduces a stride in the output
+without the increase of locality in the input. Also we have additional instruction overhead from the tiling.
+
+Also we see the impact of the register fill phase for the AVX versions as they perform now significantly worse than the other parallel version.
+
+The achieved giga updates of the basic OpenMP version corresponds to the maximum memory write
+performance on the Media machine.
+
+
+
+
+For Rome we see similar behavior.
+With the best configuration from the memory benchmark we get the results of the following plot.
+
+<p align="center">
+    <img src="pics/Rome_GUPS_Float_numaAware.jpg" alt="drawing" width="700" title="Rome GigaUpdates Float"/>
+</p>
+
+We use again the static scheduling for OpenMP and the simple partitioner for TBB with a tile width
+or respectively a grain size of 8 for all parallel non-AVX versions.
+For the AVX versions with the second layer of tiling we use a tile width or a grainsize of 64.
+Also we do a NUMA aware data placement for the output vector and use OpenMP Places.
+
+Here the results are very similar to the results on the Media machine. Once again the OpenMP basic
+version performs best and we are very close to the write peak performance of the Rome machine.
+
+Overall we have to admit that the computational benchmark doesn't provide additional insights
+because we are still memory bound. Unfortunately the bool vector doesn't change this fact.
+This makes it in our case also impossible to reason about the computational workload of our
+algorithms.
+
+
 - idee nicht mehr memory bound
 - schlecht weil man code umbauen muss (foür alle vektorisierten versionen)
 - giga updates und wieviel instructions pro update
