@@ -417,7 +417,7 @@ Since the memory benchmark uses a perfectly aligned memory access pattern
 we expect a lower memory performance in the transposition algorithm.
 However, the copy benchmark serves as a roofline for our implementation.
 
-#### Media
+### Media
 
 Test Setting:\
 For the following memory benchmarks we always use square matrices starting from a matrix width
@@ -427,7 +427,7 @@ It has 32KB L1 cache, 256KB L2 cache and a shared L3 cache with 8MB.\
 We also include the size of the cache levels in the following plots by drawing vertical lines
 at `total_cache_size / sizeof(float)`. It must be noted that it's unlikely due to cache conflicts that the whole cache size can always be used.
 
-##### STL Version
+### STL Version
 
 As our very first approach, we wanted to see how our parallel STL versions perform compared to a serial baseline. This can be seen in the following plot.
 In the performance plot, we measured the achieved bandwidth over an increasing problem size.\
@@ -440,7 +440,7 @@ problem sizes much slower than the serial implementation.
     <img src="pics/MEDIA_STL_size.jpg" alt="drawing" width="500" title="Media STL"/>
 </p>
 
-##### Basic Versions
+### Basic Versions
 
 In the following we present our results of the simple OpenMP and TBB implementation.
 To have a comparison we also include the achieved performance of the serial version.
@@ -465,7 +465,7 @@ In all our implementations, we read the elements of the input matrix with a stri
 a contiguous write access for the output matrix. Here we included a version of TBB that switches the memory access pattern around so the contiguous memory access is in the input matrix. But it can be seen that this version performs worse than with a contiguous write access. Therefore we stick to a contiguous write pattern in all other implementations.
 
 
-##### Tiled Versions
+### Tiled Versions
 
 As described in the [OpenMP Tiled](#openmp-tiled) section we want to reuse elements that are already fetched with a cache line to maximize bandwidth performance.
 In the following plot, we can see the results of this version.
@@ -487,7 +487,7 @@ of the algorithms. In these, we used the `#pragma omp simd` directive to vectori
 inner loop. Unfortunately, it seems like the compiler doesn't use the vector registers as the 
 performance almost stays the same.
 
-##### Intrinsic Versions
+### Intrinsic Versions
 
 As the use of OpenMPs' SIMD directive yields no additional performance we implemented versions for OpenMP and TBB as described in [TBB SIMD](#tbb-simd) by using actual AVX-intrinsics.
 
@@ -509,7 +509,7 @@ Again we assume that this is related to the cache-oblivious behavior.
 With our last optimization, we achieved a sustained bandwidth of 15.8 GB/s with TBB which translates to 87% peak performance. And in the case of OpenMP, we reach 14.6 GB/s, respectively 80% peak performance.
 
 
-##### Tile Size Analysis
+### Tile Size Analysis
 
 The presented solutions in the previous sections use different tile sizes for optimal performance. We determined these experimentally, the results can be seen 
 in the following plot.
@@ -533,7 +533,7 @@ The quite consistent bandwidth is not a result of using vector instructions in g
 What was still surprising for us was the extremely consistent performance of the vectorized TBB algorithm. It seems like the combination of the cache-oblivious algorithm with the second layer of tiling by the vector instructions creates a very robust algorithm which is almost independent of the minimum tile size.
 For our vectorized versions, we chose a tile size of 128 to be optimal.
 
-#### ROME
+### Rome
 Test Setting:\
 In the next test case, we keep the input data set identical. We still perform a matrix transposition using square matrices starting from a matrix width
 of 2<sup>5</sup> up to a width of 2<sup>15</sup> with single-precision floating-point values.
@@ -569,7 +569,7 @@ considered.
 Currently, our data is initialized by a single thread and resides only in a single NUMA node.
 Therefore we observe high access latencies when a thread from another NUMA region accesses the data.
 
-##### ROME NUMA Aware
+### Rome NUMA Aware
 As we could see, an implementation without NUMA-aware data placement results in bad performance so our first optimization on Rome tackles exactly this problem.
 Now we initialize our data with multiple threads and in the exact same pattern as we execute
 the transposition later on. With regards to the first-touch policy we want to initialize the
@@ -604,7 +604,7 @@ We attribute the gain in performance for our AVX versions to the additional leve
 
 We assume that adjusting the tile width for the other versions without the additional layer of tiling could also improve performance.
 
-##### ROME Tile Width Adjustment
+### ROME Tile Width Adjustment
 
 For the analysis of an optimal tile width on the Rome machine we again keep the problem size constant at 2<sup>15</sup> x 2<sup>15</sup> and steadily increase the tile width.
 For all the other parameters we stick to the NUMA-aware configuration from the last plot.
@@ -633,7 +633,7 @@ Now we see a significant performance increase also in our non-AVX-versions.
 Especially the cache-oblivious versions benefit from the smaller tiling and perform almost as
 good as the AXV versions.
 
-##### TBB Task Arena
+### TBB Task Arena
 
 As we described in the section about [Numa aware data placement](#rome-numa-aware) our cache-oblivious version with TBB relies on the simple partitioner therefore we cannot ensure that
 each thread operates on data that is placed in its corresponding NUMA node.
