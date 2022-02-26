@@ -447,7 +447,8 @@ To have a comparison we also include the achieved performance of the serial vers
 We first look at the results of the Media node as we want to describe only algorithmic
 optimizations without the influence of NUMA effects. Those will be introduced later on the Rome node.
 
-For OpenMP we used static scheduling and for TBB the simple partitioner with a grainsize of 64.
+For OpenMP we used dynamic scheduling and for TBB the simple partitioner with a grainsize of 64.
+Static scheduling lead to worse results which can be seen in [Appendix A](#appendix-a).
 
 <p align="center">
     <img src="pics/Basic_media.jpg" alt="drawing" width="500" title="Basic media plot"/>
@@ -470,21 +471,19 @@ a contiguous write access for the output matrix. Here we included a version of T
 As described in the [OpenMP Tiled](#openmp-tiled) section we want to reuse elements that are already fetched with a cache line to maximize bandwidth performance.
 In the following plot, we can see the results of this version.
 
-We use a tile width of 64 elements similar to the defined grainsize of the `blocked_range2d` used in the TBB version. We still use the static scheduling of OpenMP and have included the TBB version from the last plot for comparison.
+We use a tile width of 64 elements similar to the defined grainsize of the `blocked_range2d` used in the TBB version. We still use the dynamic scheduling of OpenMP and have included the TBB version from the last plot for comparison.
 
 <p align="center">
     <img src="pics/Tiled_media.jpg" alt="drawing" width="500" title="Tiled Media"/>
 </p>
 
 We can see that the OpenMP tiled version achieves similar performance to the TBB version.
-So the introduced changes have the desired effect. The cache-oblivious TBB solution still performs slightly better than the OpenMP version with a static tiling. We explain this with
-the work-stealing scheduling of tbb
-(Change)!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-the traversal pattern of the cache-oblivious algorithms which allows data reuse even at the transition of adjacent tiles (see [TBB](#tbb)). In both algorithms, we are already close to peak performance. With 14.2 GB/s for TBB and 13.2 GB/s for OpenMP tiled, we reach around 75% of the peak performance.
+So the introduced changes have the desired effect.
+In both algorithms, we are already close to peak performance. With 14.2 GB/s for OpenMP and TBB, we reach around 75% of the peak performance.
 
 In addition to the TBB version and the OpenMP tiled version we also included a SIMD version for each
 of the algorithms. In these, we used the `#pragma omp simd` directive to vectorize the
-inner loop. Unfortunately, it seems like the compiler doesn't use the vector registers as the 
+inner loop. Unfortunately, the compiler vectorization doesn't lead to a performance increase as the 
 performance almost stays the same.
 
 ### Intrinsic Versions
@@ -492,7 +491,7 @@ performance almost stays the same.
 As the use of OpenMPs' SIMD directive yields no additional performance we implemented versions for OpenMP and TBB as described in [TBB SIMD](#tbb-simd) by using actual AVX-intrinsics.
 
 By using the Intrinsics we found a tile width respectively a grainsize of 128 elements to be optimal. An analysis regarding these parameters can be found in the following section.
-As a reminder, we still use square matrices with the static scheduling policy in OpenMP and the
+As a reminder, we still use square matrices with the dynamic scheduling policy in OpenMP and the
 ```simple_partitioner``` in TBB.
 
 The following plot shows the memory performance of the intrinsics implementations.
@@ -503,35 +502,32 @@ For comparison, we included the tiled versions without the AVX-intrinsics.
 </p>
 
 We can see a significant performance increase as long as the problem fits into L3 but there is also a small increase in the sustained bandwidth after the problem no longer fits into cache compared to the versions without vectorization.
-Also in the vectorized implementations, the TBB performs slightly better than OpenMP.
-Again we assume that this is related to the cache-oblivious behavior.
 
-With our last optimization, we achieved a sustained bandwidth of 15.8 GB/s with TBB which translates to 87% peak performance. And in the case of OpenMP, we reach 14.6 GB/s, respectively 80% peak performance.
-
+With our last optimization, we achieved a sustained bandwidth of 15.8 GB/s which translates to 87% peak performance.
 
 ### Tile Size Analysis
 
-The presented solutions in the previous sections use different tile sizes for optimal performance. We determined these experimentally, the results can be seen 
+The presented solutions in the previous sections use different tile widths for optimal performance. We determined these experimentally, the results can be seen 
 in the following plot.
 
 <p align="center">
-    <img src="pics/blockcomp3_media.jpg" alt="drawing" width="500" title="Tile size media"/>
+    <img src="pics/blockcompDyn_media.jpg" alt="drawing" width="500" title="Tile size media"/>
 </p>
 
 In this scenario we no longer vary the problem size but chose a fixed matrix size of 2<sup>14</sup> x 2<sup>14</sup> elements to measure the sustained bandwidth.
 Instead of the number of transposed elements, the horizontal axis now shows the tile width respectively the grainsize. The shape of a tile is still quadratic.
 
 It can be seen that non vectorized versions of OpenMP and TBB are very sensitive with regards to the chosen tile size. The curve of the OpenMP tiled version drops very fast to a minimal performance when
-exceeding a tile size of 128. The cache-oblivious TBB version has a similar behavior but it has
-a plateau between a tile size of 130 and 240 during which it can maintain a mediocre performance
+exceeding a tile width of 128. The cache-oblivious TBB version has a similar behavior but it has
+a plateau between a tile width of 130 and 240 during which it can maintain a mediocre performance
 before it further drops to its minimum. By increasing the minimum tile size of the cache-oblivious algorithm we limit its self-adapting behavior so it can no longer use the full cache hierarchy but has to use bigger and slower cache levels.
-For both of these implementations, we decided on a rather conservative tile size of 64 to be optimal as it yields almost the best performance and is still quite far away from a tile size where small changes in size cause severe penalties.
+For both of these implementations, we decided on a rather conservative tile width of 64 to be optimal as it yields almost the best performance and is still quite far away from a tile width where small changes in size cause severe penalties.
 
 When looking at the vectorized implementations there are also drops in performance but these are much smaller than the ones in the non vectorized versions.
-The quite consistent bandwidth is not a result of using vector instructions in general but of the associated memory access pattern. Because our vectorized function transposes blocks of 8x8 elements we actually introduced a second layer of tiling as we move with the 8x8 subtiles across the original tiles. Thus the bandwidth stays quite high even after exceeding a tile size of 128.
+The quite consistent bandwidth is not a result of using vector instructions in general but of the associated memory access pattern. Because our vectorized function transposes blocks of 8x8 elements we actually introduced a second layer of tiling as we move with the 8x8 subtiles across the original tiles. Thus the bandwidth stays quite high even after exceeding a tile width of 128.
 
 What was still surprising for us was the extremely consistent performance of the vectorized TBB algorithm. It seems like the combination of the cache-oblivious algorithm with the second layer of tiling by the vector instructions creates a very robust algorithm which is almost independent of the minimum tile size.
-For our vectorized versions, we chose a tile size of 128 to be optimal.
+For our vectorized versions, we chose a tile width of 128 to be optimal.
 
 ### Rome
 Test Setting:\
@@ -589,7 +585,7 @@ However with TBBs work-stealing
 scheduling we cannot guarantee that the same thread that initialized the data also
 processes the data. But still, this optimization increases performance significantly.
 
-A performance plot when using the static_partitioner can be seen in appendix XY !!!!!!!!! Instert APPENDIX!!!!!!!!!!!!
+A performance plot when using the static_partitioner can be seen in [Appendix B](#appendix-b)
 
 
 The results when using the simple partitioner and static scheduling for OpenMP together 
@@ -668,7 +664,7 @@ Therefore we wanted to use the STL bool vector but according to [cpp-reference](
 This is also what we observed in our tests. Because of race conditions among threads, the results
 of the transposition are sometimes wrong. Additionally, the performance gets worse when we use the
 bool vector compared to using a float vector for the output. Actual measurements can be found in
-Appendix XY !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[Appendix C](#appendix-c). 
 
 Therefore we stick to float values for our output but still calculate the input values.
 This also comes with some restrictions as we no longer have input values in memory our
@@ -732,3 +728,69 @@ Overall we have to admit that the computational benchmark doesn't provide additi
 because we are still memory bound. Unfortunately, the bool vector doesn't change this fact.
 This makes it in our case also impossible to reason about the computational workload of our
 algorithms.
+
+# Appendix A
+
+<p align="center">
+    <img src="pics/Media_Block_Static_Static.jpg" alt="drawing" width="600" title="Media scheduling block comparison"/>
+</p>
+Media machine:
+
+Static scheduling for OpenMP, static partitioner for TBB.
+Constant Matrix size of 2<sup>14</sup> x 2<sup>14</sup>.
+
+
+<p align="center">
+    <img src="pics/Media_Size_Static_Static.jpg" alt="drawing" width="600" title="Media scheduling comparison"/>
+</p>
+Media machine:
+
+Static scheduling for OpenMP, static partitioner for TBB,
+tile width/grain size of 128 for AVX versions respectively 64 for all other versions.
+
+# Appendix B
+
+<p align="center">
+    <img src="pics/Rome_Block_Static_Static.jpg" alt="drawing" width="600" title="Rome scheduling block comparison"/>
+</p>
+
+Rome machine:
+
+Static scheduling for OpenMP, static partitioner for TBB.
+Constant Matrix size of 2<sup>15</sup> x 2<sup>15</sup>.
+
+<p align="center">
+    <img src="pics/Rome_Size_Static_Static_gs8_AVX64.jpg" alt="drawing" width="600" title="Rome scheduling comparison"/>
+</p>
+Rome machine:
+
+Static scheduling for OpenMP, static partitioner for TBB,
+tile width/grain size of 64 for AVX versions respectively 8 for all other versions.
+
+
+
+<p align="center">
+    <img src="pics/Rome_size_static_chunk1_simple_cores_true.jpg" alt="drawing" width="600" title="Rome static scheduling chunksize 1"/>
+</p>
+Rome machine:
+
+Static scheduling for OpenMP, simple partitioner for TBB,
+tile width/grain size of 64 and chunksize of 1 for OpenMP.
+
+# Appendix C
+
+<p align="center">
+    <img src="pics/COMP_MEDIA_BOOL_size_dynamic_simple_gs64_AVX128.jpg" alt="drawing" width="600" title="Media compututational bool vector"/>
+</p>
+Media machine:
+Using bool vector,
+dynamic scheduling for OpenMP, simple partitioner for TBB,
+tile width/ grain size of 128 for AVX versions respectively 64 for all other versions.
+
+<p align="center">
+    <img src="pics/COMP_ROME_BOOL_size_static_simple_gs8_AVX64.jpg" alt="drawing" width="600" title="Rome compututational bool vector"/>
+</p>
+Rome machine:
+Using bool vector,
+Static scheduling for OpenMP, simple partitioner for TBB,
+tile width/grain size of 64 for AVX versions respectively 8 for all other versions.
