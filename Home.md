@@ -604,7 +604,7 @@ We attribute the gain in performance for our AVX versions to the additional leve
 
 We assume that adjusting the tile width for the other versions without the additional layer of tiling could also improve performance.
 
-### ROME Tile Width Adjustment
+### Rome Tile Width Adjustment
 
 For the analysis of an optimal tile width on the Rome machine we again keep the problem size constant at 2<sup>15</sup> x 2<sup>15</sup> and steadily increase the tile width.
 For all the other parameters we stick to the NUMA-aware configuration from the last plot.
