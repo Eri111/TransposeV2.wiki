@@ -827,3 +827,12 @@ Rome machine:
 Using bool vector,
 Static scheduling for OpenMP, simple partitioner for TBB,
 tile width/grain size of 64 for AVX versions respectively 8 for all other versions.
+
+# Appendix D
+
+<p align="center">
+    <img src="pics/Text_OptimalTilesize1.jpg" alt="drawing" width="800" title="Rome compututational bool vector"/>
+</p>
+<p align="center">
+    <img src="pics/Text_OptimalTilesize2.jpg" alt="drawing" width="800" title="Rome compututational bool vector"/>
+</p>
