@@ -1,6 +1,38 @@
 # Transpose 2D
 
-*In this project, we implement parallel versions of a 2d-matrix-transpose algorithm with OpenMP and TBB.
+## Contents
+
+- [Frameworks](#frameworks)
+    - [OpenMP API](#openmp-api)
+    - [TBB API](#tbb-api)
+- [Problem Analysis](#problem-analysis)
+- [Formal Criteria](#formal-criteria)
+- [Serial Implementation](#serial-implementation) 
+- [TBB](#tbb)
+    - [TBB SIMD](#tbb-simd)
+    - [NUMA Aware Data Placement](#numa-aware-data-placement) 
+- [OpenMP](#openmp)
+    - [OpenMP Tiled](#openmp-tiled)
+    - [OpenMP Tiled SIMD](#openmp-tiled-simd)
+    - [NUMA Aware Data Placement](#numa-aware-data-placement-1)
+- [Results](#results)
+    - [Memory Benchmarks](#memory-benchmarks)
+    - [Media](#media)
+        - [STL Version](#stl-version)
+        - [Basic Versions](#basic-versions)
+        - [Tiled Versions](#tiled-versions)
+        - [Intrinsic Versions](#intrinsic-versions)
+        - [Tile Size Analysis](#tile-size-analysis)
+    - [Rome](#rome)
+        - [Rome NUMA Aware](#rome-numa-aware)
+        - [Rome Tile Width Adjustment](#rome-tile-width-adjustment)
+        - [TBB Task Arena](#tbb-task-arena)
+    - [Computational Benchmark](#computational-benchmark)
+- [Appendix A](#appendix-a)
+- [Appendix B](#appendix-b)
+- [Appendix C](#appendix-c)
+
+In this project, we implement parallel versions of a 2d-matrix-transpose algorithm with OpenMP and TBB.
 
 A 2d matrix transposition changes the rows and columns of an arbitrary matrix.
 The main computation in a transposition consists of the calculation of the output element position.
@@ -729,7 +761,7 @@ because we are still memory bound. Unfortunately, the bool vector doesn't change
 This makes it in our case also impossible to reason about the computational workload of our
 algorithms.
 
-# Appendix A
+## Appendix A
 
 <p align="center">
     <img src="pics/Media_Block_Static_Static.jpg" alt="drawing" width="600" title="Media scheduling block comparison"/>
@@ -748,7 +780,7 @@ Media machine:
 Static scheduling for OpenMP, static partitioner for TBB,
 tile width/grain size of 128 for AVX versions respectively 64 for all other versions.
 
-# Appendix B
+## Appendix B
 
 <p align="center">
     <img src="pics/Rome_Block_Static_Static.jpg" alt="drawing" width="600" title="Rome scheduling block comparison"/>
@@ -777,7 +809,7 @@ Rome machine:
 Static scheduling for OpenMP, simple partitioner for TBB,
 tile width/grain size of 64 and chunksize of 1 for OpenMP.
 
-# Appendix C
+## Appendix C
 
 <p align="center">
     <img src="pics/COMP_MEDIA_BOOL_size_dynamic_simple_gs64_AVX128.jpg" alt="drawing" width="600" title="Media compututational bool vector"/>
