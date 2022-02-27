@@ -31,6 +31,7 @@
 - [Appendix A](#appendix-a)
 - [Appendix B](#appendix-b)
 - [Appendix C](#appendix-c)
+- [Appendix D](#appendix-d)
 
 In this project, we implement parallel versions of a 2d-matrix-transpose algorithm with OpenMP and TBB.
 
@@ -828,7 +829,7 @@ Using bool vector,
 Static scheduling for OpenMP, simple partitioner for TBB,
 tile width/grain size of 64 for AVX versions respectively 8 for all other versions.
 
-# Appendix D
+## Appendix D
 
 <p align="center">
     <img src="pics/Text_OptimalTilesize1.jpg" alt="drawing" width="800" title="Rome compututational bool vector"/>
