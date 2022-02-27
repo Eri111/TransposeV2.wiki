@@ -659,7 +659,8 @@ versions can be seen in the following plot.
 
 Now we see a significant performance increase also in our non-AVX-versions.
 Especially the cache-oblivious versions benefit from the smaller tiling and perform almost as
-good as the AXV versions.
+good as the AXV versions. An adjustment of the chunksize didn't increase performance which can
+be seen in [Appendix B](#appendix-b).
 
 ### TBB Task Arena
 
